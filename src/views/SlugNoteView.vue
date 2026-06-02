@@ -86,6 +86,53 @@
         </button>
       </div>
 
+      <div
+        v-if="needsEmailLink"
+        class="px-4 py-3 border-b border-amber-100 bg-amber-50/80"
+      >
+        <form
+          class="max-w-3xl mx-auto w-full flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-end"
+          @submit.prevent="submitAttachEmail"
+        >
+          <div class="flex-1 min-w-[12rem]">
+            <p class="text-sm font-medium text-amber-950">Link to your account</p>
+            <p class="text-xs text-amber-800/80 mt-0.5">
+              Add your email so this note shows in My notes and you can recover access later.
+            </p>
+          </div>
+          <div v-if="!isLoggedIn" class="flex-1 min-w-[10rem]">
+            <label class="sr-only" for="attach-email">Email</label>
+            <input
+              id="attach-email"
+              v-model="attachEmailInput"
+              type="email"
+              autocomplete="email"
+              placeholder="you@example.com"
+              class="w-full px-3 py-2 text-sm border border-amber-200 rounded-lg bg-white"
+              required
+            />
+          </div>
+          <div v-if="!isLoggedIn" class="flex-1 min-w-[10rem]">
+            <label class="sr-only" for="attach-password">Note password</label>
+            <input
+              id="attach-password"
+              v-model="attachPasswordInput"
+              type="password"
+              placeholder="Note password (new accounts)"
+              class="w-full px-3 py-2 text-sm border border-amber-200 rounded-lg bg-white"
+            />
+          </div>
+          <p v-if="attachError" class="w-full text-sm text-red-600">{{ attachError }}</p>
+          <button
+            type="submit"
+            class="shrink-0 px-4 py-2 text-sm font-medium bg-amber-900 text-white rounded-lg hover:bg-amber-950"
+            :disabled="attachSaving"
+          >
+            {{ isLoggedIn ? 'Link to my account' : 'Link email' }}
+          </button>
+        </form>
+      </div>
+
       <div class="flex-1 flex flex-col overflow-hidden px-4 md:px-12 py-4 md:py-8 max-w-3xl mx-auto w-full">
         <input
           v-model="draft.title"
@@ -181,9 +228,20 @@ const lockEmail = ref('')
 const showLock = ref(false)
 const errorMessage = ref('')
 const lockError = ref('')
+const attachEmailInput = ref('')
+const attachPasswordInput = ref('')
+const attachError = ref('')
+const attachSaving = ref(false)
 
 const isLoggedIn = computed(() => !!getToken())
 const canSecure = computed(() => noteMeta.value?.canEdit && gate.value === null)
+const needsEmailLink = computed(
+  () =>
+    gate.value === null &&
+    noteMeta.value?.canEdit &&
+    noteMeta.value?.hasPassword &&
+    !noteMeta.value?.hasRecovery,
+)
 const accessLabel = computed(() => {
   const a = noteMeta.value?.access
   if (a === 'public' || a === 'new') return a === 'new' ? 'New' : 'Public'
@@ -257,6 +315,31 @@ async function submitPassword() {
   }
 }
 
+async function submitAttachEmail() {
+  attachError.value = ''
+  attachSaving.value = true
+  try {
+    const payload = isLoggedIn.value
+      ? {}
+      : {
+          email: attachEmailInput.value.trim(),
+          password: attachPasswordInput.value || undefined,
+        }
+    const { note, auth } = await slugNotesApi.attachEmail(slug.value, payload)
+    if (auth?.token) {
+      setToken(auth.token)
+      await fetchUser()
+    }
+    attachEmailInput.value = ''
+    attachPasswordInput.value = ''
+    applyNote(note)
+  } catch (err) {
+    attachError.value = err.message
+  } finally {
+    attachSaving.value = false
+  }
+}
+
 async function submitLock() {
   lockError.value = ''
   try {
@@ -307,8 +390,17 @@ watch(slug, () => {
   loadNote()
 })
 
+watch(user, (me) => {
+  if (me?.email && !attachEmailInput.value) {
+    attachEmailInput.value = me.email
+  }
+})
+
 onMounted(async () => {
   await fetchUser()
+  if (user.value?.email) {
+    attachEmailInput.value = user.value.email
+  }
   await loadNote()
   window.addEventListener('beforeunload', onBeforeUnload)
 })

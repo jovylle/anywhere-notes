@@ -80,6 +80,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getToken } from '../api/client.js'
 import { useAuth } from '../composables/useAuth.js'
+import { parseSlugInput } from '../utils/slug.js'
 
 const router = useRouter()
 const { fetchUser } = useAuth()
@@ -88,24 +89,14 @@ const slugInput = ref('')
 const slugError = ref('')
 const isLoggedIn = computed(() => !!getToken())
 
-const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/
-
-function normalizeSlug(raw) {
-  return raw.trim().toLowerCase().replace(/\s+/g, '-')
-}
-
 function openNote() {
   slugError.value = ''
-  const slug = normalizeSlug(slugInput.value)
-  if (!slug) {
-    slugError.value = 'Enter a note name'
+  const result = parseSlugInput(slugInput.value)
+  if (result.error) {
+    slugError.value = result.error
     return
   }
-  if (!SLUG_RE.test(slug)) {
-    slugError.value = 'Use letters, numbers, hyphens, and underscores only'
-    return
-  }
-  router.push({ name: 'slug-note', params: { slug } })
+  router.push({ name: 'slug-note', params: { slug: result.slug } })
 }
 
 onMounted(async () => {

@@ -117,6 +117,12 @@ export const slugNotesApi = {
       body: JSON.stringify({ password, email }),
     })
   },
+  attachEmail(slug, { email, password }) {
+    return slugApi(slug, `/api/s/${encodeURIComponent(slug)}/attach-email`, {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    })
+  },
   remove(slug) {
     return slugApi(slug, `/api/s/${encodeURIComponent(slug)}`, {
       method: 'DELETE',

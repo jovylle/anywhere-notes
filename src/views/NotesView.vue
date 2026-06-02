@@ -8,7 +8,7 @@
       :email="user?.email"
       :mobile-open="sidebarOpen"
       @select="selectNote"
-      @new-note="createNote"
+      @open-slug="openSlugNote"
       @logout="onLogout"
       @close-mobile="sidebarOpen = false"
     />
@@ -28,18 +28,34 @@
       <div v-if="!activeNote" class="flex-1 flex items-center justify-center text-neutral-400 text-sm px-4">
         <template v-if="loading">Loading notes...</template>
         <template v-else-if="notes.length === 0">
-          <div class="text-center">
-            <p class="mb-3">No notes yet</p>
-            <button
-              type="button"
-              class="px-4 py-2 bg-neutral-900 text-white rounded-lg text-sm"
-              @click="createNote"
-            >
-              Create your first note
-            </button>
+          <div class="w-full max-w-md text-center">
+            <p class="mb-4 text-neutral-500">Open a note by URL — same as the home page.</p>
+            <form class="flex flex-col sm:flex-row gap-2" @submit.prevent="submitEmptySlug">
+              <div
+                class="flex-1 flex items-center rounded-xl border border-neutral-300 bg-neutral-50 overflow-hidden focus-within:border-neutral-500 focus-within:ring-1 focus-within:ring-neutral-500"
+              >
+                <span class="pl-3 text-sm text-neutral-400 shrink-0 select-none">/</span>
+                <input
+                  v-model="emptySlugInput"
+                  type="text"
+                  placeholder="your-note"
+                  autocapitalize="off"
+                  autocorrect="off"
+                  spellcheck="false"
+                  class="flex-1 py-2.5 pr-3 bg-transparent text-base outline-none min-w-0"
+                />
+              </div>
+              <button
+                type="submit"
+                class="px-5 py-2.5 bg-neutral-900 text-white rounded-xl font-medium hover:bg-neutral-800 shrink-0"
+              >
+                Open
+              </button>
+            </form>
+            <p v-if="emptySlugError" class="mt-2 text-sm text-red-600">{{ emptySlugError }}</p>
           </div>
         </template>
-        <template v-else>Select a note or create a new one</template>
+        <template v-else>Select a note or open a new one from the sidebar</template>
       </div>
 
       <template v-else>
@@ -89,6 +105,7 @@ import SaveIndicator from '../components/SaveIndicator.vue'
 import { notesApi, getToken } from '../api/client.js'
 import { useAuth } from '../composables/useAuth.js'
 import { useAutoSave } from '../composables/useAutoSave.js'
+import { parseSlugInput } from '../utils/slug.js'
 
 const router = useRouter()
 const { user, fetchUser, logout } = useAuth()
@@ -100,6 +117,8 @@ const loading = ref(true)
 const sidebarOpen = ref(false)
 
 const draft = ref({ title: '', content: '' })
+const emptySlugInput = ref('')
+const emptySlugError = ref('')
 
 const activeNote = computed(() =>
   notes.value.find((n) => n.id === activeNoteId.value) ?? null,
@@ -180,12 +199,19 @@ function selectNote(id) {
   sidebarOpen.value = false
 }
 
-async function createNote() {
-  const { note } = await notesApi.create('Untitled')
-  notes.value.unshift(note)
-  activeNoteId.value = note.id
-  syncDraftFromActive()
+function openSlugNote(slug) {
   sidebarOpen.value = false
+  router.push({ name: 'slug-note', params: { slug } })
+}
+
+function submitEmptySlug() {
+  emptySlugError.value = ''
+  const result = parseSlugInput(emptySlugInput.value)
+  if (result.error) {
+    emptySlugError.value = result.error
+    return
+  }
+  openSlugNote(result.slug)
 }
 
 async function deleteActiveNote() {

@@ -17,13 +17,29 @@
         class="w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg bg-white"
         @input="$emit('update:search', $event.target.value)"
       />
-      <button
-        type="button"
-        class="w-full py-2 text-sm font-medium bg-neutral-900 text-white rounded-lg hover:bg-neutral-800"
-        @click="$emit('new-note')"
-      >
-        New Note
-      </button>
+      <form class="space-y-1.5" @submit.prevent="submitNewNote">
+        <div
+          class="flex items-center rounded-lg border border-neutral-300 bg-white overflow-hidden focus-within:border-neutral-500 focus-within:ring-1 focus-within:ring-neutral-500"
+        >
+          <span class="pl-2.5 text-xs text-neutral-400 shrink-0 select-none">/</span>
+          <input
+            v-model="slugInput"
+            type="text"
+            placeholder="your-note"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            class="flex-1 py-2 pr-2 text-sm bg-transparent outline-none min-w-0"
+          />
+        </div>
+        <button
+          type="submit"
+          class="w-full py-2 text-sm font-medium bg-neutral-900 text-white rounded-lg hover:bg-neutral-800"
+        >
+          Open note
+        </button>
+        <p v-if="slugError" class="text-xs text-red-600">{{ slugError }}</p>
+      </form>
     </div>
 
     <ul class="flex-1 overflow-y-auto p-2 space-y-0.5">
@@ -64,6 +80,12 @@
 </template>
 
 <script setup>
+import { ref } from 'vue'
+import { parseSlugInput } from '../utils/slug.js'
+
+const slugInput = ref('')
+const slugError = ref('')
+
 defineProps({
   notes: { type: Array, default: () => [] },
   filteredNotes: { type: Array, default: () => [] },
@@ -73,7 +95,18 @@ defineProps({
   mobileOpen: { type: Boolean, default: false },
 })
 
-defineEmits(['select', 'new-note', 'logout', 'update:search', 'close-mobile'])
+const emit = defineEmits(['select', 'open-slug', 'logout', 'update:search', 'close-mobile'])
+
+function submitNewNote() {
+  slugError.value = ''
+  const result = parseSlugInput(slugInput.value)
+  if (result.error) {
+    slugError.value = result.error
+    return
+  }
+  slugInput.value = ''
+  emit('open-slug', result.slug)
+}
 
 function preview(content) {
   const text = (content || '').replace(/\s+/g, ' ').trim()

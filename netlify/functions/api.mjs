@@ -21,6 +21,7 @@ import {
   upsertSlugNote,
   unlockSlugNote,
   lockSlugNote,
+  attachSlugNoteEmail,
   deleteSlugNote,
 } from './lib/slugNotes.js'
 import { getOptionalUser, getNoteAccessSlug } from './lib/access.js'
@@ -57,13 +58,14 @@ export default async function handler(req) {
       if (method === 'DELETE') return handleDeleteNote(req, noteId)
     }
 
-    const slugMatch = path.match(/^\/api\/s\/([^/]+)(?:\/(unlock|lock))?$/)
+    const slugMatch = path.match(/^\/api\/s\/([^/]+)(?:\/(unlock|lock|attach-email))?$/)
     if (slugMatch) {
       const slug = normalizeSlug(slugMatch[1])
       if (!slug) return error('Invalid note path', 400)
       const action = slugMatch[2]
       if (action === 'unlock' && method === 'POST') return handleSlugUnlock(req, slug)
       if (action === 'lock' && method === 'POST') return handleSlugLock(req, slug)
+      if (action === 'attach-email' && method === 'POST') return handleSlugAttachEmail(req, slug)
       if (!action) {
         if (method === 'GET') return handleSlugGet(req, slug)
         if (method === 'PUT') return handleSlugPut(req, slug)
@@ -251,6 +253,27 @@ async function handleSlugLock(req, slug) {
       canRead: true,
       canEdit: true,
     }),
+    auth: result.auth ?? null,
+  })
+}
+
+async function handleSlugAttachEmail(req, slug) {
+  const ctx = await slugContext(req, slug)
+  const body = await parseBody(req)
+  const result = await attachSlugNoteEmail(
+    slug,
+    { email: body?.email, password: body?.password },
+    ctx.access,
+    ctx.user,
+  )
+  if (result.error) return error(result.error, result.status)
+  const user = result.auth?.user ?? ctx.user
+  const access = resolveAccess(result.note, {
+    user,
+    noteAccessSlug: getNoteAccessSlug(req, slug),
+  })
+  return json({
+    note: toPublicNote(result.note, access),
     auth: result.auth ?? null,
   })
 }

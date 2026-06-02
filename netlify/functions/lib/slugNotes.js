@@ -213,6 +213,49 @@ export async function removeSlugFromUserIndex(userId, slug) {
   )
 }
 
+export async function attachSlugNoteEmail(slug, { email, password }, access, sessionUser = null) {
+  const note = await getSlugNote(slug)
+  if (!note) return { error: 'Note not found', status: 404 }
+  if (!access.canEdit) return { error: 'Forbidden', status: 403 }
+  if (!note.passwordHash) {
+    return { error: 'Lock this note with a password before linking an email', status: 400 }
+  }
+  if (note.ownerId) {
+    return { error: 'Note is already linked to an account', status: 409 }
+  }
+
+  const normalized = sessionUser
+    ? sessionUser.email
+    : typeof email === 'string'
+      ? email.trim().toLowerCase()
+      : ''
+
+  if (!normalized) return { error: 'Email is required', status: 400 }
+  if (!validateEmail(normalized)) return { error: 'Invalid email', status: 400 }
+
+  let auth = null
+  let owner = await findUserByEmail(normalized)
+
+  if (!owner) {
+    if (typeof password !== 'string' || password.length < 1) {
+      return { error: 'Enter your note password to create an account', status: 400 }
+    }
+    const valid = await verifyPassword(password, note.passwordHash)
+    if (!valid) return { error: 'Incorrect password', status: 401 }
+    const registered = await registerUser(normalized, password)
+    if (registered.error) return { error: registered.error, status: registered.status }
+    owner = await findUserByEmail(normalized)
+    auth = { token: registered.token, user: registered.user }
+  }
+
+  note.ownerId = owner.id
+  note.ownerEmail = normalized
+  note.updatedAt = Math.floor(Date.now() / 1000)
+  await addSlugToUserIndex(owner.id, slug)
+  await saveSlugNote(note)
+  return { note, auth }
+}
+
 export async function deleteSlugNote(slug, user) {
   const note = await getSlugNote(slug)
   if (!note) return { error: 'Note not found', status: 404 }
