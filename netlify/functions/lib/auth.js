@@ -37,3 +37,21 @@ export function getBearerToken(req) {
   const match = header.match(/^Bearer\s+(.+)$/i)
   return match ? match[1] : null
 }
+
+export function signNoteAccessToken(slug) {
+  return jwt.sign({ type: 'slug-access', slug }, getJwtSecret(), { expiresIn: '7d' })
+}
+
+export function verifyNoteAccessToken(token, slug) {
+  try {
+    const payload = jwt.verify(token, getJwtSecret())
+    return payload?.type === 'slug-access' && payload.slug === slug ? payload : null
+  } catch {
+    return null
+  }
+}
+
+export function getNoteAccessToken(req) {
+  const header = req.headers.get('x-note-access') || ''
+  return header.trim() || null
+}

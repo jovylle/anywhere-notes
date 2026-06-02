@@ -1,5 +1,6 @@
 import { getJson, setJson, deleteKey } from './store.js'
 import { userNotesIndexKey, createId } from './users.js'
+import { listSlugNotesForUser } from './slugNotes.js'
 
 function noteKey(noteId) {
   return `notes/${noteId}`
@@ -22,10 +23,11 @@ export async function listNotesForUser(userId) {
       return note
     }),
   )
-  return notes
+  const privateNotes = notes
     .filter(Boolean)
     .filter((n) => n.ownerId === userId)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
+  const slugNotes = await listSlugNotesForUser(userId)
+  return [...slugNotes, ...privateNotes].sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export async function getNote(noteId) {

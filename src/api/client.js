@@ -1,4 +1,5 @@
 const TOKEN_KEY = 'anywhere_notes_token'
+const noteAccessKey = (slug) => `anywhere_notes_access_${slug}`
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY)
@@ -7,6 +8,15 @@ export function getToken() {
 export function setToken(token) {
   if (token) localStorage.setItem(TOKEN_KEY, token)
   else localStorage.removeItem(TOKEN_KEY)
+}
+
+export function getNoteAccessToken(slug) {
+  return sessionStorage.getItem(noteAccessKey(slug))
+}
+
+export function setNoteAccessToken(slug, token) {
+  if (token) sessionStorage.setItem(noteAccessKey(slug), token)
+  else sessionStorage.removeItem(noteAccessKey(slug))
 }
 
 export async function api(path, options = {}) {
@@ -32,6 +42,15 @@ export async function api(path, options = {}) {
     throw err
   }
   return data
+}
+
+async function slugApi(slug, path, options = {}) {
+  const headers = { ...options.headers }
+  const noteAccess = getNoteAccessToken(slug)
+  if (noteAccess) {
+    headers['X-Note-Access'] = noteAccess
+  }
+  return api(path, { ...options, headers })
 }
 
 export const authApi = {
@@ -73,5 +92,40 @@ export const notesApi = {
   },
   remove(id) {
     return api(`/api/notes/${id}`, { method: 'DELETE' })
+  },
+}
+
+export const slugNotesApi = {
+  get(slug) {
+    return slugApi(slug, `/api/s/${encodeURIComponent(slug)}`)
+  },
+  save(slug, payload) {
+    return slugApi(slug, `/api/s/${encodeURIComponent(slug)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+  unlock(slug, password) {
+    return slugApi(slug, `/api/s/${encodeURIComponent(slug)}/unlock`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    })
+  },
+  lock(slug, password) {
+    return slugApi(slug, `/api/s/${encodeURIComponent(slug)}/lock`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    })
+  },
+  claim(slug, notePassword) {
+    return slugApi(slug, `/api/s/${encodeURIComponent(slug)}/claim`, {
+      method: 'POST',
+      body: JSON.stringify(notePassword ? { notePassword } : {}),
+    })
+  },
+  remove(slug) {
+    return slugApi(slug, `/api/s/${encodeURIComponent(slug)}`, {
+      method: 'DELETE',
+    })
   },
 }

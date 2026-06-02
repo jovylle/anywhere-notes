@@ -165,6 +165,11 @@ async function loadNotes() {
 }
 
 function selectNote(id) {
+  const note = notes.value.find((n) => n.id === id)
+  if (note?.isSlugNote && note.slug) {
+    router.push({ name: 'slug-note', params: { slug: note.slug } })
+    return
+  }
   if (id === activeNoteId.value) {
     sidebarOpen.value = false
     return

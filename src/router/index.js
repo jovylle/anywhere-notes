@@ -17,11 +17,15 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
-      path: '/:pathMatch(.*)*',
-      redirect: '/',
+      path: '/:slug',
+      name: 'slug-note',
+      component: () => import('../views/SlugNoteView.vue'),
+      meta: { public: true },
     },
   ],
 })
+
+const RESERVED = new Set(['login'])
 
 router.beforeEach((to) => {
   const token = getToken()
@@ -29,6 +33,13 @@ router.beforeEach((to) => {
     return { name: 'login' }
   }
   if (to.meta.guest && token) {
+    const redirect = to.query.redirect
+    if (typeof redirect === 'string' && redirect.startsWith('/')) {
+      return redirect
+    }
+    return { name: 'notes' }
+  }
+  if (to.name === 'slug-note' && RESERVED.has(to.params.slug)) {
     return { name: 'notes' }
   }
   return true

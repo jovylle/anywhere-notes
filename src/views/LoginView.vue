@@ -57,10 +57,11 @@
 
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuth } from '../composables/useAuth.js'
 
 const router = useRouter()
+const route = useRoute()
 const { login, register } = useAuth()
 
 const email = ref('')
@@ -83,7 +84,12 @@ async function onSubmit() {
     } else {
       await login(email.value, password.value)
     }
-    router.push({ name: 'notes' })
+    const redirect = route.query.redirect
+    if (typeof redirect === 'string' && redirect.startsWith('/')) {
+      router.push(redirect)
+    } else {
+      router.push({ name: 'notes' })
+    }
   } catch (err) {
     errorMessage.value = err.message || 'Something went wrong'
   } finally {
