@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword } from './auth.js'
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/
 const RESERVED = new Set([
   'login',
+  'my-notes',
   'api',
   'assets',
   'favicon.ico',

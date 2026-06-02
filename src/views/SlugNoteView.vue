@@ -1,8 +1,11 @@
 <template>
   <div class="min-h-screen flex flex-col bg-white">
     <header class="flex items-center gap-3 px-4 py-3 border-b border-neutral-200 shrink-0">
-      <router-link to="/" class="text-sm text-neutral-500 hover:text-neutral-800">
-        My notes
+      <router-link
+        :to="isLoggedIn ? '/my-notes' : '/'"
+        class="text-sm text-neutral-500 hover:text-neutral-800"
+      >
+        {{ isLoggedIn ? 'My notes' : 'Home' }}
       </router-link>
       <span class="text-neutral-300">/</span>
       <span class="text-sm font-medium truncate">{{ slug }}</span>
@@ -277,7 +280,7 @@ async function submitClaim() {
 async function deleteNote() {
   if (!confirm('Delete this note permanently?')) return
   await slugNotesApi.remove(slug.value)
-  router.push({ name: 'notes' })
+  router.push({ name: 'my-notes' })
 }
 
 function onBeforeUnload() {

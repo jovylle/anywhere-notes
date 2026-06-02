@@ -88,7 +88,7 @@ async function onSubmit() {
     if (typeof redirect === 'string' && redirect.startsWith('/')) {
       router.push(redirect)
     } else {
-      router.push({ name: 'notes' })
+      router.push({ name: 'my-notes' })
     }
   } catch (err) {
     errorMessage.value = err.message || 'Something went wrong'

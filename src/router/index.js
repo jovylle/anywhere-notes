@@ -12,7 +12,13 @@ const router = createRouter({
     },
     {
       path: '/',
-      name: 'notes',
+      name: 'home',
+      component: () => import('../views/HomeView.vue'),
+      meta: { public: true },
+    },
+    {
+      path: '/my-notes',
+      name: 'my-notes',
       component: () => import('../views/NotesView.vue'),
       meta: { requiresAuth: true },
     },
@@ -25,7 +31,7 @@ const router = createRouter({
   ],
 })
 
-const RESERVED = new Set(['login'])
+const RESERVED = new Set(['login', 'my-notes'])
 
 router.beforeEach((to) => {
   const token = getToken()
@@ -37,10 +43,13 @@ router.beforeEach((to) => {
     if (typeof redirect === 'string' && redirect.startsWith('/')) {
       return redirect
     }
-    return { name: 'notes' }
+    return { name: 'my-notes' }
   }
   if (to.name === 'slug-note' && RESERVED.has(to.params.slug)) {
-    return { name: 'notes' }
+    return { name: 'home' }
+  }
+  if (to.name === 'slug-note' && to.params.slug === 'my-notes') {
+    return { name: 'my-notes' }
   }
   return true
 })
