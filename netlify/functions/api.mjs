@@ -149,7 +149,3 @@ async function handleDeleteNote(req, noteId) {
   if (result.error) return error(result.error, result.status)
   return json({ ok: true })
 }
-
-export const config = {
-  path: '/api/*',
-}

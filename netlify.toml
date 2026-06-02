@@ -9,13 +9,5 @@
   port = 8888
   autoLaunch = false
 
-[[redirects]]
-  from = "/api/*"
-  to = "/.netlify/functions/api"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+# API routes are rewritten in public/_redirects (copied to dist on build).
+# Do not add a second /api/* rule here — it conflicted with function routing.
