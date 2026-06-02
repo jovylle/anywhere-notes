@@ -55,12 +55,12 @@
             <p class="mt-1 text-neutral-500">Anyone with the link can read and edit.</p>
           </div>
           <div>
-            <p class="font-medium text-neutral-800">Password</p>
-            <p class="mt-1 text-neutral-500">Lock the note so only people with the password can open it.</p>
+            <p class="font-medium text-neutral-800">Lock</p>
+            <p class="mt-1 text-neutral-500">Set a password; add your email to attach the note to your account and recover access later.</p>
           </div>
           <div>
-            <p class="font-medium text-neutral-800">Your account</p>
-            <p class="mt-1 text-neutral-500">Claim a note to keep it private on all your devices.</p>
+            <p class="font-medium text-neutral-800">Your notebook</p>
+            <p class="mt-1 text-neutral-500">Locked notes with your email appear in My notes when you log in.</p>
           </div>
         </div>
 

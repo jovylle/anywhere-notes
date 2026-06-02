@@ -1,5 +1,6 @@
 import { getJson, setJson, deleteKey } from './store.js'
 import { hashPassword, verifyPassword } from './auth.js'
+import { validateEmail, findUserByEmail, registerUser } from './users.js'
 
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/
 const RESERVED = new Set([
@@ -50,9 +51,9 @@ async function addSlugToUserIndex(userId, slug) {
 
 export function getAccessLevel(note) {
   if (!note) return 'none'
+  if (!note.passwordHash && !note.ownerId) return 'public'
   if (note.ownerId) return 'owned'
-  if (note.passwordHash) return 'password'
-  return 'public'
+  return 'password'
 }
 
 export function toPublicNote(note, access) {
@@ -73,7 +74,9 @@ export function toPublicNote(note, access) {
     title: note.title,
     content: note.content,
     ownerId: note.ownerId ?? null,
+    ownerEmail: note.ownerEmail ?? null,
     hasPassword: !!note.passwordHash,
+    hasRecovery: !!note.ownerEmail,
   }
 }
 
@@ -82,26 +85,28 @@ export function resolveAccess(note, { user, noteAccessSlug }) {
     return { canRead: true, canEdit: true, isOwner: false, reason: 'new' }
   }
 
-  const level = getAccessLevel(note)
-
-  if (level === 'public') {
+  if (getAccessLevel(note) === 'public') {
     return { canRead: true, canEdit: true, isOwner: false, reason: 'public' }
   }
 
-  if (level === 'owned') {
-    const isOwner = !!user && user.id === note.ownerId
-    if (isOwner) {
-      return { canRead: true, canEdit: true, isOwner: true, reason: 'owner' }
+  const isOwner = !!note.ownerId && !!user && user.id === note.ownerId
+  const unlocked = note.passwordHash && noteAccessSlug === note.slug
+
+  if (isOwner || unlocked) {
+    return {
+      canRead: true,
+      canEdit: true,
+      isOwner,
+      reason: isOwner ? 'owner' : 'password',
     }
-    return { canRead: false, canEdit: false, isOwner: false, reason: 'owned' }
   }
 
-  // password-only (no account owner)
-  const unlocked = noteAccessSlug === note.slug
-  if (unlocked) {
-    return { canRead: true, canEdit: true, isOwner: false, reason: 'password' }
+  return {
+    canRead: false,
+    canEdit: false,
+    isOwner: false,
+    reason: note.ownerId ? 'owned' : 'password',
   }
-  return { canRead: false, canEdit: false, isOwner: false, reason: 'password' }
 }
 
 export async function upsertSlugNote(slug, { title, content }, access) {
@@ -135,42 +140,51 @@ export async function upsertSlugNote(slug, { title, content }, access) {
 export async function unlockSlugNote(slug, password) {
   const note = await getSlugNote(slug)
   if (!note) return { error: 'Note not found', status: 404 }
-  if (getAccessLevel(note) !== 'password') {
-    return { error: 'This note does not use a link password', status: 400 }
+  if (!note.passwordHash) {
+    return { error: 'This note is not password protected', status: 400 }
   }
   const valid = await verifyPassword(password, note.passwordHash)
   if (!valid) return { error: 'Incorrect password', status: 401 }
   return { note }
 }
 
-export async function lockSlugWithPassword(slug, password, access) {
+export async function lockSlugNote(slug, { password, email }, access) {
   const note = await getSlugNote(slug)
   if (!note) return { error: 'Note not found', status: 404 }
   if (!access.canEdit) return { error: 'Forbidden', status: 403 }
-  if (note.ownerId) return { error: 'Note is tied to an account', status: 400 }
+  if (note.ownerId || note.passwordHash) {
+    return { error: 'Note is already locked', status: 409 }
+  }
   if (typeof password !== 'string' || password.length < 1) {
     return { error: 'Password is required', status: 400 }
   }
 
   note.passwordHash = await hashPassword(password)
-  note.updatedAt = Math.floor(Date.now() / 1000)
-  await saveSlugNote(note)
-  return { note }
-}
+  let auth = null
 
-export async function claimSlugNote(slug, user, { notePassword } = {}) {
-  const note = await getSlugNote(slug)
-  if (!note) return { error: 'Note not found', status: 404 }
-  if (note.ownerId) return { error: 'Note is already secured to an account', status: 409 }
+  const trimmedEmail = typeof email === 'string' ? email.trim() : ''
+  if (trimmedEmail) {
+    if (!validateEmail(trimmedEmail)) {
+      return { error: 'Invalid email', status: 400 }
+    }
+    const normalized = trimmedEmail.toLowerCase()
+    let owner = await findUserByEmail(normalized)
 
-  note.ownerId = user.id
-  if (notePassword) {
-    note.passwordHash = await hashPassword(notePassword)
+    if (!owner) {
+      const registered = await registerUser(normalized, password)
+      if (registered.error) return { error: registered.error, status: registered.status }
+      owner = await findUserByEmail(normalized)
+      auth = { token: registered.token, user: registered.user }
+    }
+
+    note.ownerId = owner.id
+    note.ownerEmail = normalized
+    await addSlugToUserIndex(owner.id, slug)
   }
+
   note.updatedAt = Math.floor(Date.now() / 1000)
   await saveSlugNote(note)
-  await addSlugToUserIndex(user.id, slug)
-  return { note }
+  return { note, auth }
 }
 
 export async function listSlugNotesForUser(userId) {

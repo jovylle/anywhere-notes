@@ -111,16 +111,10 @@ export const slugNotesApi = {
       body: JSON.stringify({ password }),
     })
   },
-  lock(slug, password) {
+  lock(slug, { password, email }) {
     return slugApi(slug, `/api/s/${encodeURIComponent(slug)}/lock`, {
       method: 'POST',
-      body: JSON.stringify({ password }),
-    })
-  },
-  claim(slug, notePassword) {
-    return slugApi(slug, `/api/s/${encodeURIComponent(slug)}/claim`, {
-      method: 'POST',
-      body: JSON.stringify(notePassword ? { notePassword } : {}),
+      body: JSON.stringify({ password, email }),
     })
   },
   remove(slug) {

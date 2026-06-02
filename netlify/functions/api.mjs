@@ -20,8 +20,7 @@ import {
   toPublicNote,
   upsertSlugNote,
   unlockSlugNote,
-  lockSlugWithPassword,
-  claimSlugNote,
+  lockSlugNote,
   deleteSlugNote,
 } from './lib/slugNotes.js'
 import { getOptionalUser, getNoteAccessSlug } from './lib/access.js'
@@ -58,13 +57,12 @@ export default async function handler(req) {
       if (method === 'DELETE') return handleDeleteNote(req, noteId)
     }
 
-    const slugMatch = path.match(/^\/api\/s\/([^/]+)(?:\/(unlock|claim|lock))?$/)
+    const slugMatch = path.match(/^\/api\/s\/([^/]+)(?:\/(unlock|lock))?$/)
     if (slugMatch) {
       const slug = normalizeSlug(slugMatch[1])
       if (!slug) return error('Invalid note path', 400)
       const action = slugMatch[2]
       if (action === 'unlock' && method === 'POST') return handleSlugUnlock(req, slug)
-      if (action === 'claim' && method === 'POST') return handleSlugClaim(req, slug)
       if (action === 'lock' && method === 'POST') return handleSlugLock(req, slug)
       if (!action) {
         if (method === 'GET') return handleSlugGet(req, slug)
@@ -222,8 +220,9 @@ async function handleSlugUnlock(req, slug) {
   if (!body?.password) return error('Password is required')
   const result = await unlockSlugNote(slug, body.password)
   if (result.error) return error(result.error, result.status)
+  const user = await getOptionalUser(req)
   const noteAccessToken = signNoteAccessToken(slug)
-  const access = resolveAccess(result.note, { user: null, noteAccessSlug: slug })
+  const access = resolveAccess(result.note, { user, noteAccessSlug: slug })
   return json({
     noteAccessToken,
     note: toPublicNote(result.note, access),
@@ -233,24 +232,27 @@ async function handleSlugUnlock(req, slug) {
 async function handleSlugLock(req, slug) {
   const ctx = await slugContext(req, slug)
   const body = await parseBody(req)
-  const result = await lockSlugWithPassword(slug, body?.password, ctx.access)
+  const result = await lockSlugNote(
+    slug,
+    { password: body?.password, email: body?.email },
+    ctx.access,
+  )
   if (result.error) return error(result.error, result.status)
-  return json({ ok: true, access: 'password' })
-}
-
-async function handleSlugClaim(req, slug) {
-  const auth = await requireAuth(req)
-  if (auth.error) return auth.error
-  const ctx = await slugContext(req, slug)
-  if (!ctx.note) return error('Create the note before securing it', 400)
-  if (!ctx.access.canEdit) return error('Forbidden', 403)
-  const body = await parseBody(req)
-  const result = await claimSlugNote(slug, auth.user, {
-    notePassword: body?.notePassword,
+  const user = result.auth?.user ?? ctx.user
+  const access = resolveAccess(result.note, {
+    user,
+    noteAccessSlug: getNoteAccessSlug(req, slug),
   })
-  if (result.error) return error(result.error, result.status)
-  const access = resolveAccess(result.note, { user: auth.user, noteAccessSlug: null })
-  return json({ note: toPublicNote(result.note, access) })
+  const noteAccessToken = signNoteAccessToken(slug)
+  return json({
+    noteAccessToken,
+    note: toPublicNote(result.note, {
+      ...access,
+      canRead: true,
+      canEdit: true,
+    }),
+    auth: result.auth ?? null,
+  })
 }
 
 async function handleSlugDelete(req, slug) {

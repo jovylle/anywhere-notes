@@ -24,14 +24,14 @@
       Loading…
     </div>
 
-  <div
+    <div
       v-else-if="gate === 'password'"
       class="flex-1 flex items-center justify-center px-4"
     >
       <form class="w-full max-w-sm space-y-4" @submit.prevent="submitPassword">
         <div class="text-center">
           <h2 class="text-lg font-semibold">Password required</h2>
-          <p class="text-sm text-neutral-500 mt-1">This note is protected. Enter the link password.</p>
+          <p class="text-sm text-neutral-500 mt-1">Enter the note password to open and edit.</p>
         </div>
         <input
           v-model="passwordInput"
@@ -47,25 +47,20 @@
         >
           Unlock
         </button>
-      </form>
-    </div>
-
-    <div
-      v-else-if="gate === 'login'"
-      class="flex-1 flex items-center justify-center px-4"
-    >
-      <div class="w-full max-w-sm text-center space-y-4">
-        <h2 class="text-lg font-semibold">Account required</h2>
-        <p class="text-sm text-neutral-500">
-          This note is secured to an account. Log in as the owner to view and edit.
-        </p>
-        <router-link
-          :to="{ name: 'login', query: { redirect: `/${slug}` } }"
-          class="inline-block px-4 py-2.5 bg-neutral-900 text-white rounded-lg text-sm font-medium"
+        <p
+          v-if="noteMeta?.hasRecovery"
+          class="text-center text-sm text-neutral-500 pt-1"
         >
-          Log in
-        </router-link>
-      </div>
+          Tied to an account?
+          <router-link
+            :to="{ name: 'login', query: { redirect: `/${slug}` } }"
+            class="text-neutral-900 font-medium hover:underline"
+          >
+            Log in
+          </router-link>
+          instead.
+        </p>
+      </form>
     </div>
 
     <template v-else>
@@ -74,18 +69,10 @@
         class="px-4 py-2 border-b border-neutral-100 flex flex-wrap gap-2 items-center bg-neutral-50/80"
       >
         <button
-          v-if="isLoggedIn && noteMeta?.access === 'public'"
+          v-if="noteMeta?.access === 'public' || noteMeta?.access === 'new'"
           type="button"
           class="text-xs px-3 py-1.5 border border-neutral-300 rounded-lg hover:bg-white"
-          @click="showClaim = true"
-        >
-          Secure to my account
-        </button>
-        <button
-          v-if="noteMeta?.access === 'public'"
-          type="button"
-          class="text-xs px-3 py-1.5 border border-neutral-300 rounded-lg hover:bg-white"
-          @click="showLock = true"
+          @click="openLockDialog"
         >
           Lock with password
         </button>
@@ -118,37 +105,47 @@
       </div>
     </template>
 
-    <dialog v-if="showLock" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30" open @click.self="showLock = false">
+    <dialog
+      v-if="showLock"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30"
+      open
+      @click.self="showLock = false"
+    >
       <form class="bg-white rounded-xl p-6 w-full max-w-sm shadow-lg space-y-3" @submit.prevent="submitLock">
         <h3 class="font-semibold">Lock with password</h3>
-        <p class="text-sm text-neutral-500">Anyone with this password can open and edit the note.</p>
-        <input
-          v-model="lockPassword"
-          type="password"
-          class="w-full px-3 py-2 border border-neutral-300 rounded-lg"
-          placeholder="New password"
-          required
-        />
+        <p class="text-sm text-neutral-500">
+          The note will require this password to open. Add your email to attach it to your account and recover the password later.
+        </p>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700 mb-1">Password</label>
+          <input
+            v-model="lockPassword"
+            type="password"
+            class="w-full px-3 py-2 border border-neutral-300 rounded-lg"
+            placeholder="Note password"
+            required
+            minlength="1"
+          />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700 mb-1">
+            Email <span class="font-normal text-neutral-400">(optional)</span>
+          </label>
+          <input
+            v-model="lockEmail"
+            type="email"
+            autocomplete="email"
+            class="w-full px-3 py-2 border border-neutral-300 rounded-lg"
+            placeholder="you@example.com"
+          />
+          <p class="text-xs text-neutral-500 mt-1">
+            Links this note to your account. New accounts use the same password above. Password reset by email coming soon.
+          </p>
+        </div>
+        <p v-if="lockError" class="text-sm text-red-600">{{ lockError }}</p>
         <div class="flex gap-2 pt-1">
           <button type="button" class="flex-1 py-2 border rounded-lg" @click="showLock = false">Cancel</button>
           <button type="submit" class="flex-1 py-2 bg-neutral-900 text-white rounded-lg">Lock</button>
-        </div>
-      </form>
-    </dialog>
-
-    <dialog v-if="showClaim" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30" open @click.self="showClaim = false">
-      <form class="bg-white rounded-xl p-6 w-full max-w-sm shadow-lg space-y-3" @submit.prevent="submitClaim">
-        <h3 class="font-semibold">Secure to my account</h3>
-        <p class="text-sm text-neutral-500">Only you can open this note after logging in. Others lose access.</p>
-        <input
-          v-model="claimExtraPassword"
-          type="password"
-          class="w-full px-3 py-2 border border-neutral-300 rounded-lg"
-          placeholder="Optional extra password"
-        />
-        <div class="flex gap-2 pt-1">
-          <button type="button" class="flex-1 py-2 border rounded-lg" @click="showClaim = false">Cancel</button>
-          <button type="submit" class="flex-1 py-2 bg-neutral-900 text-white rounded-lg">Secure</button>
         </div>
       </form>
     </dialog>
@@ -162,6 +159,7 @@ import SaveIndicator from '../components/SaveIndicator.vue'
 import {
   slugNotesApi,
   getToken,
+  setToken,
   setNoteAccessToken,
   getNoteAccessToken,
 } from '../api/client.js'
@@ -176,24 +174,30 @@ const slug = computed(() => String(route.params.slug || '').toLowerCase())
 const loading = ref(true)
 const noteMeta = ref(null)
 const draft = ref({ title: '', content: '' })
-const gate = ref(null) // null | 'password' | 'login'
+const gate = ref(null)
 const passwordInput = ref('')
 const lockPassword = ref('')
-const claimExtraPassword = ref('')
+const lockEmail = ref('')
 const showLock = ref(false)
-const showClaim = ref(false)
 const errorMessage = ref('')
+const lockError = ref('')
 
 const isLoggedIn = computed(() => !!getToken())
 const canSecure = computed(() => noteMeta.value?.canEdit && gate.value === null)
 const accessLabel = computed(() => {
   const a = noteMeta.value?.access
-  if (a === 'public') return 'Public'
-  if (a === 'password') return 'Password'
-  if (a === 'owned') return 'Private'
-  if (a === 'new') return 'New'
+  if (a === 'public' || a === 'new') return a === 'new' ? 'New' : 'Public'
+  if (a === 'password') return 'Locked'
+  if (a === 'owned') return 'Yours'
   return ''
 })
+
+function openLockDialog() {
+  lockError.value = ''
+  lockPassword.value = ''
+  lockEmail.value = user.value?.email ?? ''
+  showLock.value = true
+}
 
 async function persistNote() {
   const { note } = await slugNotesApi.save(slug.value, {
@@ -213,8 +217,7 @@ function applyNote(note) {
     return
   }
   if (note.locked) {
-    if (note.access === 'owned') gate.value = 'login'
-    else if (note.access === 'password') gate.value = 'password'
+    gate.value = 'password'
     return
   }
   gate.value = null
@@ -255,26 +258,24 @@ async function submitPassword() {
 }
 
 async function submitLock() {
-  await slugNotesApi.lock(slug.value, lockPassword.value)
-  setNoteAccessToken(slug.value, null)
-  showLock.value = false
-  lockPassword.value = ''
-  await loadNote()
-  gate.value = 'password'
-}
-
-async function submitClaim() {
-  if (!isLoggedIn.value) {
-    router.push({ name: 'login', query: { redirect: `/${slug.value}` } })
-    return
+  lockError.value = ''
+  try {
+    const { noteAccessToken, note, auth } = await slugNotesApi.lock(slug.value, {
+      password: lockPassword.value,
+      email: lockEmail.value.trim() || undefined,
+    })
+    if (auth?.token) {
+      setToken(auth.token)
+      await fetchUser()
+    }
+    setNoteAccessToken(slug.value, noteAccessToken)
+    showLock.value = false
+    lockPassword.value = ''
+    lockEmail.value = ''
+    applyNote(note)
+  } catch (err) {
+    lockError.value = err.message
   }
-  const { note } = await slugNotesApi.claim(
-    slug.value,
-    claimExtraPassword.value || undefined,
-  )
-  showClaim.value = false
-  claimExtraPassword.value = ''
-  applyNote(note)
 }
 
 async function deleteNote() {
